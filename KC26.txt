@@ -1,0 +1,646 @@
+﻿Chapter 26
+
+QVM Prototype N1.0
+ICP + NEAR + Kaspa Core Substrate Set
+
+Karel Cápek
+
+Abstract
+This document specifies a minimal Quantum Virtual Machine prototype
+within the Quansistor Field Computing framework, designed to demon-
+strate multichain execution without reliance on a fragile or centralized
+dependency structure. The prototype defines the QVM as an execution
+field in which computation is expressed through operator-level semantics
+and validated independently of any single execution venue.
+The architecture is grounded in a three-substrate configuration composed
+of ICP, NEAR, and Kaspa, selected to separate execution, scalability,
+and temporal anchoring concerns. Each substrate is treated as a re-
+placeable execution venue rather than an authoritative source of truth.
+Computational validity is established through deterministic replay, trace
+consistency, and external verification performed by SMRK Probes and
+Verifiers operating across independent contexts.
+Within the QFC stack, this prototype occupies the execution layer be-
+tween QFM-defined operators and substrate-level realization. It demon-
+strates how quansistor-based computation may be instantiated, routed,
+and observed across heterogeneous venues while preserving replayability,
+auditability, and contract-constrained validity under partial venue failure
+or reorganization.
+
+A draft QVM-ISA is introduced as a minimal instruction interface aligned with operator-first
+execution, trace minimality, and SMRK-based acceptance. The ISA binds execution steps to
+replayable traces, supports explicit venue routing and verifier quorum signaling, and establishes
+the foundational semantics required for multichain execution within the Quantum Virtual Machine
+execution field.
+
+1 Scope and Prototype Objective
+
+This whitepaper defines Prototype N1.0 as the minimal QVM instance that satisfies: (i) operator-
+first semantics, (ii) deterministic replay, (iii) independent SMRK verification, and (iv) continuity
+under partial venue failure.
+Prototype N1.0 is not a production multichain system. It is a correctness-first reference design
+intended to validate the acceptance boundary and to establish a stable mapping between the
+QVM execution field and a concrete three-venue set.
+
+
+
+2 Why Exactly Three Core Venues
+The prototype explicitly avoids a “ten-chain composite” architecture. Instead, it uses three
+venues to achieve separation of concerns and fault isolation without cross-venue atomic coupling.
+The core selection criteria are:
+
+• semantic independence: QVM meaning does not depend on venue semantics,
+• role separation: each venue has a clear, narrow responsibility,
+• degraded survivability: any single venue may fail without global halt,
+• replay primacy: acceptance is derived from SMRK replay, not inclusion.
+
+The three venues are assigned the following primary roles:
+
+• ICP: Control Plane, Registry, and long-lived canister execution for SMRK coordination
+and policy.
+
+• NEAR: Execution Plane, scalable WASM-friendly execution venues for Probe runs and
+operator workloads.
+
+• Kaspa: Temporal Anchor Plane, high-frequency anchoring used to bind step identifiers
+and reduce ambiguity under reordering and publication delay.
+
+3 Venue Responsibilities and Interfaces
+
+3.1 ICP: Control Plane and Registry
+ICP hosts the persistent control layer:
+
+• operator program registry (identities and versions),
+• policy registry (admissible operators, trace schemas, quorum rules),
+• verifier registry (public keys, weights, diversity metadata),
+• SMRK coordination canisters (claim intake, result aggregation, audit index),
+• long-term availability pointers to traces and artifacts (content-addressed).
+
+ICP is not treated as a truth oracle for computation, but as a stable control and coordination
+substrate for the SMRK overlay.
+
+3.2 NEAR: Execution Plane
+NEAR provides execution venues for Probe runs:
+
+• WASM-friendly execution environments,
+• scalable routing across shards and accounts,
+• convenient deployment for execution workers and instrumentation contexts.
+
+NEAR is treated as an execution venue that yields claims. Its inclusion narratives are non-
+authoritative.
+
+618
+
+
+
+3.3 Kaspa: Temporal Anchor Plane
+
+Kaspa provides a high-frequency anchoring substrate used for:
+
+• time-structure binding for step identifiers,
+• anti-ambiguity publication under delay or censorship conditions,
+• auxiliary entropy binding (when permitted by policy).
+
+Kaspa anchoring does not define correctness. It strengthens auditability and ordering disam-
+biguation without becoming a semantic dependency.
+
+4 Prototype N1.0 Architecture and Step Flow
+A single QVM step in Prototype N1.0 is defined by:
+
+Step := (O, [s], π, ν),
+
+where O is a versioned operator, [s] is an input state commitment, π is a policy identifier and
+version, and ν is a venue routing directive.
+
+4.1 End-to-End Flow
+
+1. Resolve: fetch operator and policy versions from the ICP registry.
+2. Route: choose an execution venue on NEAR according to ν and health state.
+3. Probe Execute: run the step under SMRK instrumentation, producing: ([s′], τ, f, c).
+4. Temporal Anchor: publish a minimal step anchor on Kaspa binding: (StepID, H(τ), H(f), [s], [s′]).
+5. Distribute: send the claim package to SMRK verifiers (coordinated via ICP).
+6. Verify: independent verifiers replay (O, s, τ) and emit results.
+7. Accept: ICP coordination canister applies quorum policy and records acceptance.
+8. Publish: publish redundant commitments to ICP/NEAR and persist trace availability.
+
+4.2 Degraded Modes
+
+Prototype N1.0 supports explicit degraded modes:
+
+• NEAR degraded: execution rerouted to alternative NEAR venues or reduced throughput;
+acceptance continues if traces are produced and verifiable.
+
+• Kaspa degraded: temporal anchoring deferred; acceptance continues with alternate
+anchoring paths and internal audit indexing.
+
+• ICP degraded: coordination temporarily impaired; claims and verifier results are buffered
+and later committed, without rewriting replay truth.
+
+619
+
+
+
+5 Commitment Objects and Minimal Data Schemas
+
+5.1 Identifiers
+
+• OperatorID: hash(name || version || schema-version)
+• PolicyID: hash(policy-name || version)
+• TraceID: H(τ)
+• FingerprintID: H(f)
+• StepID: hash(OperatorID || PolicyID || [s] || nonce)
+
+5.2 Claim Package (Minimal)
+
+A claim package emitted by a Probe must include:
+
+• OperatorID, PolicyID,
+• input state commitment [s] and output state commitment [s′],
+• trace τ (or TraceID + retrievable reference),
+• fingerprint f (or FingerprintID),
+• publication payload c (anchor references and receipts when available).
+
+5.3 Kaspa Anchor Payload (Minimal)
+
+The Kaspa anchor must bind, at minimum:
+
+AK := H(StepID || TraceID || FingerprintID || [s] || [s′]).
+
+No venue timestamps or ordering are used as semantic inputs.
+
+6 QVM-ISA (Draft): Instruction Interface for Prototype N1.0
+This section proposes a minimal QVM-ISA suitable for operator-first semantics and SMRK-based
+acceptance. The ISA is designed as an interface between operator programs and execution venues,
+not as a venue VM.
+
+6.1 ISA Design Constraints
+
+• instructions must be replayable under deterministic trace semantics,
+• all nondeterminism must be explicit and committed (seeds, ordering),
+• venue interaction must be mediated through commitments and receipts,
+• acceptance must be external to execution (SMRK verification).
+
+620
+
+
+
+6.2 Machine State
+The abstract machine state contains:
+
+• R: registers (commitment references, small scalars),
+• S: state commitment pointer [s],
+• P: active policy identifier,
+• T: trace accumulator (canonical),
+• F: fingerprint accumulator (derived from replay invariants),
+• C: commitment payload builder.
+
+6.3 Instruction Set (Minimal)
+1. OP_LOAD (dst, StateCommitment)
+
+Load an input state commitment reference into machine state.
+2. OP_APPLY (OperatorID, args_ref)
+
+Apply a versioned operator to the current committed state using canonical args.
+3. OP_SEED (SeedCommitment)
+
+Bind explicit nondeterminism eliminators (must be committed).
+4. OP_TRACE_COMMIT ()
+
+Finalize the canonical trace τ and compute TraceID.
+5. OP_FINGERPRINT ()
+
+Derive spectral fingerprint f from replay-relevant invariants and compute FingerprintID.
+6. OP_STATE_COMMIT ()
+
+Commit the resulting state [s′] using canonical encoding.
+7. OP_PKG_CLAIM ()
+
+Package claim object: (OperatorID, PolicyID, [s], [s’], TraceID, FingerprintID, refs).
+8. OP_ANCHOR_KASPA (AnchorPayload)
+
+Publish Kaspa anchor AK for StepID binding; returns receipt reference.
+9. OP_PUBLISH (VenueTag, CommitmentPayload)
+
+Publish commitments to ICP or NEAR (redundant publication); returns receipts.
+10. OP_VERIFY_REQUEST (QuorumRule)
+
+Request SMRK verification; emits claim to verifier network; returns ClaimID.
+11. OP_VERIFY_ACCEPT (ClaimID)
+
+Blocks or polls until acceptance under policy; records acceptance artifact pointer.
+
+6.4 Execution Mapping to ICP, NEAR, and Kaspa
+• NEAR: hosts the Probe execution context implementing OP_APPLY and trace formation.
+• Kaspa: hosts OP_ANCHOR_KASPA for temporal binding of StepID/TraceID/FingerprintID.
+• ICP: hosts OP_VERIFY_REQUEST and OP_VERIFY_ACCEPT coordination, reg-
+
+istries, and audit indexing.
+
+621
+
+
+
+6.5 Normative Prototype Requirements
+1. OP_APPLY must produce replayable traces under the active policy.
+2. OP_ANCHOR_KASPA must not be required for correctness; it strengthens auditability.
+3. OP_VERIFY_ACCEPT defines the only acceptance boundary.
+4. Publication must be redundant and must survive loss of any single venue receipt.
+
+7 Verifier Quorum Rules and Acceptance Policy
+This section specifies quorum and acceptance rules for Prototype N1.0. The goal is to define
+an explicit, versioned acceptance boundary that remains independent of any venue inclusion
+narrative and remains stable under partial venue failure.
+
+7.1 Verifier Roles and Outputs
+Each verifier produces a verification result for a given claim package:
+
+Ri := (ClaimID, ai, [ŝ′]i, f̂i, codesi),
+where ai ∈ {accept, reject, defer} and codesi provides explicit reason codes.
+A verifier must emit reject if deterministic replay fails, the trace is malformed, or policy
+constraints are violated. It may emit defer if required artifacts are temporarily unavailable but
+integrity bindings are intact.
+
+7.2 Quorum Rule Classes
+Prototype N1.0 defines quorum rules as policy objects. A quorum rule is selected per operator
+class or per execution mode.
+The following minimal quorum rule classes are supported:
+
+• Q2: at least 2 independent verifiers must accept with matching output commitment and
+fingerprint.
+
+• Q3: at least 3 independent verifiers must accept with matching output commitment and
+fingerprint.
+
+• Q2+1: at least 2 accepts, and at most 1 reject, with no divergence in output commitments
+among accepts.
+
+• Qw: weighted quorum where accept weight exceeds threshold, based on verifier diversity
+metadata and historical reliability.
+
+All quorum rules must specify: required count or weight, maximum tolerated rejects, and whether
+fingerprints are mandatory for agreement.
+
+7.3 Acceptance Predicate
+A claim is accepted if and only if:
+
+1. replayed output commitments match among accepting verifiers,
+
+622
+
+
+
+2. derived fingerprints match among accepting verifiers (when required),
+3. the quorum threshold is satisfied under the active quorum rule,
+4. policy compliance checks pass (operator version, trace schema, admissible inputs).
+
+Acceptance is computed by the ICP coordination layer, but ICP is not the source of truth; it is
+the recording and coordination substrate for the SMRK overlay.
+
+7.4 Handling Defer Results
+
+Defer results are treated as non-fatal. A claim may remain pending until:
+
+• missing artifacts become available through archive paths, or
+• the policy-defined timeout triggers re-execution or rerouting, or
+• quorum can be satisfied without the deferred verifiers.
+
+Defer must never be interpreted as accept.
+
+7.5 Normative Requirements
+
+1. Quorum rules must be explicit, versioned, and referenced by PolicyID.
+2. Acceptance must be determined solely by replay agreement and policy compliance.
+3. Reject and defer must be reason-coded and auditable.
+4. Venue inclusion and receipts must not participate in the acceptance predicate.
+
+8 Policy Versioning and Upgrade Discipline
+This section defines how Prototype N1.0 versions and upgrades policy without rewriting accepted
+truth. Policies restrict what may be accepted; they must not introduce new semantic primitives.
+
+8.1 Policy Objects
+
+A policy is a versioned object identified by PolicyID. At minimum, a policy specifies:
+
+• admissible operator program versions,
+• admissible trace schema versions,
+• admissible state commitment schema versions,
+• quorum rule class and parameters,
+• anchor requirements (minimum anchors, allowed venues),
+• availability requirements (archive paths and retrieval constraints),
+• divergence response rules (quarantine, exclusion, deweighting).
+
+623
+
+
+
+8.2 Policy Commitments
+
+Policy text and policy parameters must be published and referenced by commitment. The
+PolicyID binds:
+
+PolicyID := H(policy_name || version || policy_body).
+
+Accepted steps must reference PolicyID. This ensures that acceptance can be reconstructed even
+if future policies change.
+
+8.3 Upgrade Discipline
+
+Policy upgrades are permitted, but must obey:
+
+• non-retroactivity: new policies do not invalidate previously accepted steps,
+• explicit activation: a policy version becomes active at a defined boundary,
+• auditability: upgrade events are logged as first-class artifacts,
+• semantic stability: upgrades restrict acceptance; they do not redefine operator meaning.
+
+8.4 Emergency Policy
+
+Prototype N1.0 may define an emergency policy mode used under severe venue failure. Emergency
+policy may:
+
+• increase quorum requirements,
+• restrict execution to a smaller venue subset,
+• allow acceptance with deferred anchoring under strict trace availability,
+• tighten operator admissibility.
+
+Emergency policy must remain explicit, versioned, and auditable.
+
+8.5 Normative Requirements
+
+1. Every accepted step must reference a PolicyID by commitment.
+2. Policy upgrades must not rewrite previously accepted truth.
+3. Activation boundaries and upgrade events must be auditable.
+4. Policies must not introduce venue-defined semantic primitives.
+
+9 Divergence Handling and Forensic Workflow
+This section specifies how Prototype N1.0 detects, classifies, and responds to divergence. Di-
+vergence is a first-class audit artifact. It must not induce global halt, and it must result in
+policy-driven containment actions.
+
+624
+
+
+
+9.1 Divergence Definition
+A divergence event occurs when claims that should coincide under deterministic replay yield
+inconsistent verification results.
+A minimal divergence trigger is:
+
+• identical OperatorID, PolicyID, and input commitment [s],
+• matching trace commitments (when applicable),
+• but differing replayed output commitments or differing fingerprints.
+
+9.2 Divergence Classes
+Prototype N1.0 defines the following divergence classes:
+
+• D1: Trace Divergence — malformed trace, schema violation, missing bindings, non-
+canonical encoding, or unresolved external reference.
+
+• D2: Replay Divergence — replay produces different output commitments across verifiers.
+• D3: Fingerprint Divergence — output commitments match but derived fingerprints
+
+differ.
+• D4: Venue-Induced Divergence — evidence that claim depends on venue-specific
+
+artifacts.
+• D5: Implementation Divergence — divergence correlated with a particular Probe/Verifier
+
+implementation.
+
+9.3 Containment Actions
+Upon divergence detection, the policy may trigger:
+
+• Quarantine: isolate claims and prevent acceptance until forensic replay completes.
+• Re-execution: re-run Probes in independent contexts and/or different venues.
+• Deweighting: reduce trust weights for implicated venues, Probes, or verifiers.
+• Exclusion: remove a venue or implementation from admissible sets under the active policy.
+
+9.4 Forensic Replay Procedure
+Forensic replay is the authoritative divergence resolution mechanism.
+A forensic replay procedure must:
+
+1. retrieve the trace τ and confirm integrity via TraceID,
+2. reconstruct the input state from [s] via canonical encoding rules,
+3. replay (O, s, τ) under strict deterministic settings,
+4. compare outputs and invariants against all verifier results,
+5. emit a divergence report with class, root cause hypothesis, and recommended policy action.
+
+Forensic replay outputs are archived as audit artifacts and may be anchored.
+
+625
+
+
+
+9.5 Normative Requirements
+1. Divergence must be detectable without reliance on venue narratives.
+2. Divergence must be classifiable into explicit categories.
+3. Divergence must trigger containment actions without global halt.
+4. Forensic replay must be supported as the definitive resolution path.
+
+10 Test Vectors and Conformance Suite (Prototype N1.0)
+This section defines a minimal conformance suite for Prototype N1.0. Test vectors ensure that
+independent implementations produce identical commitments, traces, and replay outputs, and
+that the acceptance boundary behaves consistently.
+
+10.1 Conformance Targets
+The conformance suite targets:
+
+• canonical state encoding and state commitments,
+• trace schema encoding and TraceID derivation,
+• fingerprint derivation procedure and FingerprintID,
+• replay determinism across independent verifiers,
+• quorum and acceptance behavior under mixed results,
+• divergence detection and classification.
+
+10.2 Minimal Test Vector Set
+Prototype N1.0 defines a minimal set of test vectors:
+
+1. TV1: State Commitment Identity
+Same input state encoded by two implementations yields identical [s].
+
+2. TV2: Trace Commitment Identity
+Same operator step produces identical canonical trace encoding and TraceID.
+
+3. TV3: Replay Output Identity
+Replay on two verifiers yields identical output commitment [s′].
+
+4. TV4: Fingerprint Identity
+Two verifiers derive identical fingerprint f and FingerprintID.
+
+5. TV5: Mixed Verdict Quorum
+One reject with reason code does not prevent acceptance under Q2+1 if two accepts agree.
+
+6. TV6: Anchor Loss Resilience
+Removal of Kaspa anchor receipt does not invalidate acceptance if trace and ICP record
+exist.
+
+7. TV7: Divergence Classification
+Introduce a controlled non-canonical encoding and verify D1 classification.
+
+626
+
+
+
+8. TV8: Venue-Induced Artifact Detection
+Introduce venue timestamp dependence and verify D4 classification and exclusion.
+
+10.3 Reference Outputs
+Each test vector must publish:
+
+• canonical input encoding,
+• expected [s] and (when applicable) expected [s′],
+• expected trace encoding and TraceID,
+• expected fingerprint and FingerprintID,
+• expected verifier reason codes for reject/defer cases.
+
+Reference outputs must be versioned and addressable by commitment.
+
+10.4 Normative Requirements
+1. A Prototype N1.0 implementation must pass TV1–TV8 to be considered conformant.
+2. Test vectors must be sufficient to validate determinism, replay, and acceptance behavior.
+3. Reference outputs must be publishable and retrievable by commitment.
+
+627
+
+
+
+Appendix A
+
+QVM Core Matrix
+(ICP = Control, NEAR = Execution, Kaspa = Time)
+
+This appendix defines the QVM Prototype N1.0 core substrate matrix. The objective is to assign
+narrow, non-overlapping roles to three core venues while preserving fault isolation and preventing
+any venue from becoming a semantic or liveness single point of failure.
+
+A.1 Core Principle
+
+Three venues, three roles, one semantics. Execution produces claims, SMRK verifica-
+tion produces truth, and anchoring produces temporal evidence—without cross-venue
+atomic coupling.
+
+A.2 Role Assignment
+
+• ICP (Control Plane): coordination, registries, quorum evaluation, acceptance recording,
+audit indexing.
+
+• NEAR (Execution Plane): WASM-friendly operator execution under SMRK Probe
+instrumentation, claim production, optional redundant publication.
+
+• Kaspa (Temporal Plane): high-frequency temporal anchoring of StepID/TraceID/FingerprintID
+as existence-in-DAG evidence.
+
+A.3 The Matrix
+
+628
+
+
+
+QVM Function ICP (Control) NEAR (Execution) Kaspa (Time)
+Operator Registry Primary host (Opera- Read-only consumer Not used
+
+torID, versions, admissi- (must not define)
+bility)
+
+Policy Registry & Ac- Primary host (PolicyID, Read-only consumer Optional anchor of pol-
+tivation activation boundaries, (policy-constrained icy activation commit-
+
+quorum rules) execution) ments
+Verifier Registry & Di- Primary host (keys, Not used (except meta- Not used
+versity Metadata weights, status, diver- data references)
+
+sity hints)
+Claim Intake & Index- Primary host Optional secondary Not used
+ing (ClaimID/StepID publication (non-
+
+indexing, audit point- authoritative)
+ers)
+
+Operator Execution Forbidden as seman- Primary execution Forbidden
+(Probe Runs) tic authority; optional venue (WASM context)
+
+coordination-only tasks
+Trace Formation & Coordination references Primary trace produc- Optional anchoring of
+TraceID only; may store pointers tion under SMRK Probe TraceID (existence evi-
+
+dence only)
+Fingerprint Deriva- Stores acceptance refer- Produced by Probes / Optional anchoring of
+tion & FingerprintID ences and indices derived by Verifiers FingerprintID (exis-
+
+tence evidence only)
+Verification (Replay) Coordination and aggre- May host verifier con- Not used
+
+gation only; may host texts, but not required
+some verifiers in practice
+
+Quorum Evaluation Primary host (QDC: ac- Not used as authority Not used
+& Decision cept/reject/defer under
+
+PolicyID)
+Acceptance Recording Primary record of accep- Optional redundant pub- Optional temporal an-
+& Audit Gateway tance artifacts and in- lication of acceptance chor of acceptance hash
+
+dices hash
+Publication / Anchor- Optional (record com- Optional (publish com- Primary temporal an-
+ing mitments; not required mitments; not required chor channel (optional
+
+for correctness) for correctness) for correctness)
+Time / Ordering Sig- Forbidden as semantic Forbidden as semantic Provides partial-order
+nal input input temporal evidence (non-
+
+semantic)
+Failure Impact if Degraded coordination; Reduced execution Reduced temporal ev-
+Venue Fails buffering; no truth throughput; reroute; idence; anchoring de-
+
+rewrite verification continues ferred; acceptance un-
+changed
+
+Replaceability Target Replaceable in future Replaceable by other Replaceable by other
+(preferred default in WASM execution venues temporal/anchor sub-
+N1.0) strates
+
+629
+
+
+
+A.4 Non-Overlap Constraints (Hard Rules)
+To avoid role creep and hidden coupling, Prototype N1.0 enforces:
+
+1. ICP must not be a truth oracle. It records and coordinates decisions derived from
+replay; it does not define correctness.
+
+2. NEAR must not be an acceptance oracle. Execution yields claims only. Inclusion
+and receipts are publication metadata.
+
+3. Kaspa must not become a clock. Anchoring provides existence-in-region evidence only.
+No semantic order may be derived from the DAG.
+
+A.5 Minimal Dependency Links
+Permitted cross-venue links are strictly commitment-mediated:
+
+• ICP publishes PolicyID and registry commitments; NEAR consumes them.
+• NEAR produces TraceID/FingerprintID; ICP indexes and uses them for quorum decisions.
+• Kaspa anchors hashes of StepID/TraceID/FingerprintID as temporal evidence only.
+
+Forbidden links:
+
+• waiting on Kaspa confirmations for acceptance,
+• using NEAR finality as correctness,
+• deriving semantic order from ICP/NEAR/Kaspa ordering artifacts.
+
+A.6 Degraded Mode Summary
+• ICP degraded: claims/results buffered; acceptance recording delayed; replay truth
+
+preserved off-plane.
+• NEAR degraded: execution reroutes or pauses; verification and audit continue for already
+
+produced traces.
+• Kaspa degraded: temporal anchoring deferred; audit retains trace-based correctness;
+
+weaker temporal evidence only.
+
+A.7 Normative Appendix Requirements
+1. Prototype N1.0 must implement the role assignment as defined in the matrix.
+2. Any cross-venue linkage must be mediated by commitments, not by shared state.
+3. Failure of any single venue must not induce global halt or truth ambiguity.
+4. Acceptance must remain defined solely by SMRK replay and policy-defined quorum.
+
+630
